@@ -666,16 +666,25 @@ function Set-DnsFromPreset {
     Set-DnsServers -Name $preset.Name -Servers $preset.Servers
 }
 
+# [IPAddress]::TryParse is lenient: "8" becomes 0.0.0.8 and "1.2" becomes 1.0.0.2.
+# For IPv4 we additionally require the full dotted-quad form.
+function Test-DnsAddress {
+    param([string]$Text)
+    $ip = $null
+    if (-not [Net.IPAddress]::TryParse($Text, [ref]$ip)) { return $false }
+    if ($ip.AddressFamily -eq 'InterNetwork') { return (($Text -split '\.').Count -eq 4) }
+    return ($ip.AddressFamily -eq 'InterNetworkV6')
+}
+
 function Read-CustomDns {
     Clear-Host
     Write-Host '=== Custom DNS ===' -ForegroundColor Cyan
     Write-Host "Adapter: $($script:DnsTarget.Name)" -ForegroundColor DarkGray
     Write-Host 'IPv4 or IPv6 addresses. Type Q to cancel.' -ForegroundColor DarkGray
     Write-Host ''
-    $address = $null
     $primary = (Read-Host 'Primary DNS').Trim()
     if ($primary -match '^(q|quit)$') { return }
-    if (-not [Net.IPAddress]::TryParse($primary, [ref]$address)) {
+    if (-not (Test-DnsAddress $primary)) {
         Show-Notice '=== Custom DNS ===' 'That is not a valid IP address.' Red 1500
         return
     }
@@ -683,7 +692,7 @@ function Read-CustomDns {
     $secondary = (Read-Host 'Secondary DNS (optional)').Trim()
     if ($secondary -match '^(q|quit)$') { return }
     if ($secondary) {
-        if (-not [Net.IPAddress]::TryParse($secondary, [ref]$address)) {
+        if (-not (Test-DnsAddress $secondary)) {
             Show-Notice '=== Custom DNS ===' 'That is not a valid IP address.' Red 1500
             return
         }
@@ -998,12 +1007,13 @@ function Show-NISMenu {
 
 ### Nvidia Tweaks Menu ###
 # The GPU name is cached after the first lookup, and gates features cleanly:
-# no point offering DLSS to someone on a GTX.
+# no point offering DLSS to someone on a GTX. The RTX match also covers workstation
+# cards such as "NVIDIA RTX A4000", which don't have "GeForce" in their name.
 function NvidiaTweaksMenu {
     $items = @(
         @{ Key='1'; Label='Toggle DLSS UI'; Action={
             $gpu = Get-GpuInformation
-            if ($gpu -notlike 'NVIDIA GeForce RTX*') {
+            if ($gpu -notmatch 'NVIDIA.*RTX') {
                 Write-Host 'DLSS UI is not supported on your GPU.' -ForegroundColor Red
                 Write-Host "Your GPU: $gpu" -ForegroundColor Yellow
                 Start-Sleep -Milliseconds 1850
@@ -1167,7 +1177,8 @@ function Remove-PowerShellHistory {
 }
 
 ### Context Menu ###
-# HKCU only, so none of this needs elevation.
+# HKCU only, so none of this needs elevation. Both actions check the current state first,
+# so Explorer is only restarted when something actually changes.
 $script:ClassicMenuClsid = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
 
 function Get-ContextMenuStatus {
@@ -1176,17 +1187,24 @@ function Get-ContextMenuStatus {
 }
 
 function Enable-ContextMenu {
+    if ((Get-ContextMenuStatus) -eq 'Windows Classic') {
+        Show-Notice '=== Context Menu ===' 'Already enabled.' Yellow 1000
+        return
+    }
     $path = "$($script:ClassicMenuClsid)\InprocServer32"
-    if (-not (Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
+    New-Item -Path $path -Force | Out-Null
     Set-ItemProperty -Path $path -Name "(Default)" -Value "" -ErrorAction Stop
     Write-ToolChange 'Enabled the classic Windows 11 context menu'
     Restart-Explorer
 }
 
 function Disable-ContextMenu {
-    $wasEnabled = Test-Path "$($script:ClassicMenuClsid)\InprocServer32"
+    if ((Get-ContextMenuStatus) -ne 'Windows Classic') {
+        Show-Notice '=== Context Menu ===' 'Already the default.' Yellow 1000
+        return
+    }
     Remove-Item -Path $script:ClassicMenuClsid -Recurse -Force -ErrorAction SilentlyContinue
-    if ($wasEnabled) { Write-ToolChange 'Restored the default Windows 11 context menu' }
+    Write-ToolChange 'Restored the default Windows 11 context menu'
     Restart-Explorer
 }
 
@@ -1301,6 +1319,8 @@ function Show-SpicetifyMenu {
 # call instead of one per profile, and it doesn't depend on Windows' display
 # language (the old parser looked for the English "All User Profile" / "Key Content").
 # The exported files sit in a throwaway temp folder that is deleted straight away.
+# The authentication type is checked first so open networks and 802.1X (enterprise)
+# networks, which have no pre-shared key, are labelled correctly.
 function Show-WifiPasswords {
     Clear-Host
     Write-Host "=== Wi-Fi Passwords ===" -ForegroundColor Cyan
@@ -1318,8 +1338,11 @@ function Show-WifiPasswords {
             $rows = foreach ($f in $files) {
                 $xml = New-Object System.Xml.XmlDocument
                 $xml.Load($f.FullName)
-                $shared = $xml.WLANProfile.MSM.security.sharedKey
-                $password = if (-not $shared) { "No password / Open network" }
+                $security = $xml.WLANProfile.MSM.security
+                $auth = $security.authEncryption.authentication
+                $shared = $security.sharedKey
+                $password = if ($auth -eq 'open') { "Open network" }
+                            elseif (-not $shared) { "No stored key (802.1X / enterprise)" }
                             elseif ($shared.protected -eq 'true') { "(run as administrator to reveal)" }
                             else { $shared.keyMaterial }
                 [pscustomobject]@{ Name = $xml.WLANProfile.name; Password = $password }
