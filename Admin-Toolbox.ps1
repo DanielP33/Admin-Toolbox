@@ -314,12 +314,16 @@ function Get-PrimaryIPv4 {
 ### Shared helpers ###
 # Windows respawns the shell on its own after it's killed. Only start it manually
 # if it doesn't come back, otherwise you get a stray File Explorer window.
+# A new explorer process (one whose id wasn't running before) is what counts as "back",
+# so a slow shutdown of the old process can't be mistaken for the restart.
 function Restart-Explorer {
+    $old = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
     Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
-    $deadline = [DateTime]::UtcNow.AddSeconds(4)
+    $deadline = [DateTime]::UtcNow.AddSeconds(5)
     while ([DateTime]::UtcNow -lt $deadline) {
         Start-Sleep -Milliseconds 150
-        if (Get-Process -Name explorer -ErrorAction SilentlyContinue) { return }
+        $new = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $old -notcontains $_.Id })
+        if ($new.Count) { return }
     }
     Start-Process explorer.exe
 }
@@ -419,7 +423,10 @@ function Show-MainMenu {
         @{ Key='17'; Label='Nvidia Tweaks'; Column='Right'; Group='Tweaks'; Action={ NvidiaTweaksMenu } },
         @{ Key='18'; Label='Ninite app installer'; Column='Right'; Group='Setup'; Action={ Start-Process 'https://ninite.com' } },
         @{ Key='19'; Label='AMD Ryzen chipset drivers (TechPowerUp)'; Column='Right'; Group='Setup'; Action={ Start-Process 'https://www.techpowerup.com/download/amd-ryzen-chipset-drivers/' } },
-        @{ Key='20'; Label='Visual C++ runtimes all-in-one (TechPowerUp)'; Column='Right'; Group='Setup'; Action={ Start-Process 'https://www.techpowerup.com/download/visual-c-redistributable-runtime-package-all-in-one/' } }
+        @{ Key='20'; Label='Visual C++ runtimes all-in-one (TechPowerUp)'; Column='Right'; Group='Setup'; Action={ Start-Process 'https://www.techpowerup.com/download/visual-c-redistributable-runtime-package-all-in-one/' } },
+        @{ Key='21'; Label='NVCleanstall (TechPowerUp)'; Column='Right'; Group='Setup'; Action={ Start-Process 'https://www.techpowerup.com/download/techpowerup-nvcleanstall/' } },
+        @{ Key='22'; Label='Wireless Device Battery Monitor (GitHub)'; Column='Right'; Group='Setup'; Action={ Start-Process 'https://github.com/krisgfx9/Wireless-Device-Battery-Monitor' } },
+        @{ Key='23'; Label='FluentCleaner (GitHub)'; Column='Right'; Group='Setup'; Action={ Start-Process 'https://github.com/builtbybel/FluentCleaner/releases/tag/26.11.99' } }
     )
     $itemsByKey = @{}
     foreach ($item in $items) { $itemsByKey[$item.Key] = $item }
@@ -1177,13 +1184,20 @@ function Remove-PowerShellHistory {
 }
 
 ### Context Menu ###
-# HKCU only, so none of this needs elevation. Both actions check the current state first,
-# so Explorer is only restarted when something actually changes.
-$script:ClassicMenuClsid = "HKCU:\Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}"
+# HKCU only, so none of this needs elevation. The classic menu is switched on by an
+# InprocServer32 subkey whose (Default) value exists and is an empty string. That value
+# is written through .NET, because Set-ItemProperty -Name "(Default)" doesn't reliably
+# set the real default value, which is why the old version never switched.
+# Both actions check the current state first, so Explorer is only restarted when
+# something actually changes.
+$script:ClassicMenuClsid = 'Software\Classes\CLSID\{86ca1aa0-34aa-4e8b-a509-50c905bae2a2}'
 
 function Get-ContextMenuStatus {
-    if (Test-Path "$($script:ClassicMenuClsid)\InprocServer32") { return "Windows Classic" }
-    return "Windows 11 Default"
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$($script:ClassicMenuClsid)\InprocServer32")
+    if (-not $key) { return 'Windows 11 Default' }
+    try { $value = $key.GetValue('', $null) } finally { $key.Close() }
+    if ($null -ne $value) { return 'Windows Classic' }   # default value must exist (empty string)
+    return 'Windows 11 Default'
 }
 
 function Enable-ContextMenu {
@@ -1191,21 +1205,46 @@ function Enable-ContextMenu {
         Show-Notice '=== Context Menu ===' 'Already enabled.' Yellow 1000
         return
     }
-    $path = "$($script:ClassicMenuClsid)\InprocServer32"
-    New-Item -Path $path -Force | Out-Null
-    Set-ItemProperty -Path $path -Name "(Default)" -Value "" -ErrorAction Stop
+    try {
+        $hkcu = [Microsoft.Win32.Registry]::CurrentUser
+        $hkcu.DeleteSubKeyTree($script:ClassicMenuClsid, $false)   # clear any broken leftover
+        $key = $hkcu.CreateSubKey("$($script:ClassicMenuClsid)\InprocServer32")
+        try { $key.SetValue('', '', [Microsoft.Win32.RegistryValueKind]::String) } finally { $key.Close() }
+    } catch {
+        Show-Notice '=== Context Menu ===' "Failed to modify registry: $_" Red 2000
+        return
+    }
     Write-ToolChange 'Enabled the classic Windows 11 context menu'
+    Write-Host 'Restarting Explorer...' -ForegroundColor Yellow
     Restart-Explorer
 }
 
 function Disable-ContextMenu {
-    if ((Get-ContextMenuStatus) -ne 'Windows Classic') {
+    $exists = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:ClassicMenuClsid)
+    if (-not $exists) {
         Show-Notice '=== Context Menu ===' 'Already the default.' Yellow 1000
         return
     }
-    Remove-Item -Path $script:ClassicMenuClsid -Recurse -Force -ErrorAction SilentlyContinue
+    $exists.Close()
+    try {
+        [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($script:ClassicMenuClsid, $false)
+    } catch {
+        Show-Notice '=== Context Menu ===' "Failed to modify registry: $_" Red 2000
+        return
+    }
     Write-ToolChange 'Restored the default Windows 11 context menu'
+    Write-Host 'Restarting Explorer...' -ForegroundColor Yellow
     Restart-Explorer
+}
+
+# The November 2026 cumulative update (KB5132061: builds 26100/26200/26300 .9974) replaced
+# the context menu engine, and it no longer honours the CLSID override above. Reported by
+# press coverage rather than documented by Microsoft, so this only warns; it never blocks.
+function Test-ContextMenuOverrideIgnored {
+    try {
+        $cv = Get-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop
+        return (([int]$cv.CurrentBuildNumber -in 26100, 26200, 26300) -and ([int]$cv.UBR -ge 9974))
+    } catch { return $false }
 }
 
 function Show-ContextMenu {
@@ -1216,8 +1255,16 @@ function Show-ContextMenu {
     }
     $statusBlock = {
         $status = Get-ContextMenuStatus
-        $color = if ($status -eq "Windows Classic") { "Green" } else { "Red" }
-        Write-Host "Status: Context menu is currently $status." -ForegroundColor $color
+        if ($status -eq 'Windows Classic' -and (Test-ContextMenuOverrideIgnored)) {
+            Write-Host 'Status: Registry key is set, but this Windows build ignores it.' -ForegroundColor Yellow
+        } else {
+            $color = if ($status -eq "Windows Classic") { "Green" } else { "Red" }
+            Write-Host "Status: Context menu is currently $status." -ForegroundColor $color
+        }
+        if (Test-ContextMenuOverrideIgnored) {
+            Write-Host 'Note: the Nov 2026 update (KB5132061, build revision 9974+) retired this trick.' -ForegroundColor Yellow
+            Write-Host 'Hold Shift while right-clicking to get the full classic menu.' -ForegroundColor Yellow
+        }
         Write-Host "===============================" -ForegroundColor Cyan
     }
     $items = @(
@@ -1314,6 +1361,70 @@ function Show-SpicetifyMenu {
     Invoke-DataMenu -Title '=== Spicetify Context Menu ===' -Items $items -Color Green -StatusBlock $statusBlock
 }
 
+### Sounds desktop context menu ###
+# HKCU only, no elevation. Applying also removes the old AudioOutputSwitcher entry,
+# the same as the .reg file this replaces.
+$script:SoundsSubKey = 'Software\Classes\DesktopBackground\Shell\Sounds'
+$script:AudioSwitcherSubKey = 'Software\Classes\DesktopBackground\Shell\AudioOutputSwitcher'
+$script:SoundsCommand = 'control.exe mmsys.cpl'
+
+function Get-SoundsMenuStatus {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey("$($script:SoundsSubKey)\Command")
+    if (-not $key) { return 'NOT APPLIED' }
+    try { $command = $key.GetValue('') } finally { $key.Close() }
+    if ($command -eq $script:SoundsCommand) { return 'APPLIED' }
+    return 'NOT APPLIED'
+}
+
+function Set-SoundsContextMenu {
+    param([bool]$Apply)
+    $before = Get-SoundsMenuStatus
+    if ($Apply -and $before -eq 'APPLIED') {
+        Show-Notice '=== Sounds Context Menu ===' 'Already applied.' Yellow 1000
+        return
+    }
+    if (-not $Apply -and $before -eq 'NOT APPLIED') {
+        Show-Notice '=== Sounds Context Menu ===' 'Nothing to remove.' Yellow 1000
+        return
+    }
+    try {
+        $hkcu = [Microsoft.Win32.Registry]::CurrentUser
+        $hkcu.DeleteSubKeyTree($script:SoundsSubKey, $false)   # always start clean
+        if ($Apply) {
+            $hkcu.DeleteSubKeyTree($script:AudioSwitcherSubKey, $false)
+            $key = $hkcu.CreateSubKey($script:SoundsSubKey)
+            try {
+                $key.SetValue('MUIVerb', 'Sounds')
+                $key.SetValue('Icon', 'mmsys.cpl,0')
+            } finally { $key.Close() }
+            $commandKey = $hkcu.CreateSubKey("$($script:SoundsSubKey)\Command")
+            try { $commandKey.SetValue('', $script:SoundsCommand) } finally { $commandKey.Close() }
+            Write-ToolChange 'Added the Sounds desktop context-menu entry and removed AudioOutputSwitcher'
+            Show-Notice '=== Sounds Context Menu ===' 'Added. Right-click the desktop to use it.' Green 1200
+        } else {
+            Write-ToolChange 'Removed the Sounds desktop context-menu entry'
+            Show-Notice '=== Sounds Context Menu ===' 'Removed.' Green 1000
+        }
+    } catch {
+        Show-Notice '=== Sounds Context Menu ===' "Could not update the entry: $_" Red 2000
+    }
+}
+
+function Show-SoundsMenu {
+    $statusBlock = {
+        if ((Get-SoundsMenuStatus) -eq 'APPLIED') { Write-Host 'Status: APPLIED' -ForegroundColor Green }
+        else { Write-Host 'Status: NOT APPLIED' -ForegroundColor Red }
+        Write-Host "Runs: $($script:SoundsCommand)" -ForegroundColor DarkGray
+        Write-Host '==============================' -ForegroundColor Cyan
+    }
+    $items = @(
+        @{ Key='1'; Label='Add right-click entry (Sounds)'; Action={ Set-SoundsContextMenu -Apply $true } },
+        @{ Key='2'; Label='Remove right-click entry'; Action={ Set-SoundsContextMenu -Apply $false } },
+        @{ Key='3'; Label='Return'; Exit=$true }
+    )
+    Invoke-DataMenu -Title '=== Sounds Context Menu ===' -Items $items -Color Cyan -StatusBlock $statusBlock
+}
+
 ### Wi-Fi ###
 # One 'netsh wlan export' for every profile, then read the XML. That is a single
 # call instead of one per profile, and it doesn't depend on Windows' display
@@ -1371,7 +1482,8 @@ function WindowsTweaksMenu {
         @{ Key='5'; Label='Toggle Windows 11 Context Menu Style [W11]'; Action={ Show-ContextMenu } },
         @{ Key='6'; Label='Spicetify update on right-click context menu'; Action={ Show-SpicetifyMenu } },
         @{ Key='7'; Label='Show saved Wi-Fi passwords'; Action={ Show-WifiPasswords } },
-        @{ Key='8'; Label='Return'; Exit=$true }
+        @{ Key='8'; Label='Sounds on right-click context menu'; Action={ Show-SoundsMenu } },
+        @{ Key='9'; Label='Return'; Exit=$true }
     )
     Invoke-DataMenu -Title '--- [Windows Tweaks] ---' -Items $items -Color Blue
 }
