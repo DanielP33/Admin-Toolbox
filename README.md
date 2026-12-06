@@ -2,75 +2,83 @@
 
 > One terminal. One keypress. No hunting.
 
-Windows scatters its settings across a dozen different menus. Admin-Toolbox doesn't. Launch it and everything is a keypress away system specs, activation status, network adapters, power settings, and more, all from a clean terminal interface.
+Admin-Toolbox brings common Windows information, settings, and maintenance actions into a PowerShell menu. It is built for quick access: start it, choose a number, and return to the menu when you are done.
 
-### Quick Run
+## Quick run
 
-Open PowerShell and paste:
+Open PowerShell and run:
 
 ```powershell
 irm https://raw.githubusercontent.com/DanielP33/Admin-Toolbox/refs/heads/main/Admin-Toolbox.ps1 | iex
 ```
 
+You can also download `Admin-Toolbox.ps1` and run it locally. The script requires Windows PowerShell 5.1 or later.
 
----
+## What’s inside
 
-## What it does
+### System information
 
-### 🖥️ System Information
+- CPU, GPU, memory, motherboard, disk, and drive details
+- Export the system report to `SystemSpecifications.txt` on your desktop
+- Activation status, uptime, network details, operating system, and time zone on the main screen
+- Shortcuts to common Windows tools, including Computer Management, Event Viewer, Task Scheduler, Task Manager, and Windows Update
 
-- Live system specs CPU, GPU, RAM, motherboard, and per-drive storage with **brand-aware color coding**: Intel in blue, AMD in red, NVIDIA in green
-- Full spec report exportable to a `.txt` file on your desktop
-- Uptime, IP address, hostname, domain, OS, and timezone pinned to **every screen**
-- One-click shortcuts to common Windows panels: Computer Management, Event Viewer, Task Scheduler, Mouse Settings, and more
+CPU and GPU names use Intel blue, AMD red, and NVIDIA green in the report.
 
-### 🔧 Windows Tweaks
+### Network tools
 
-- Toggle Bluetooth discoverability without touching Settings
-- Export your current desktop wallpaper as a timestamped `.jpg`
-- Delete PowerShell command history in one step
-- Toggle wallpaper JPEG compression Windows silently degrades wallpapers by default; this stops that
-- Switch between the Windows 11 context menu and the classic right-click menu
-- Add or remove a Spicetify update shortcut to your desktop right-click menu
-- View saved Wi-Fi passwords for all known networks
+- View the public IP address
+- Flush the DNS cache
+- Change an adapter’s DNS servers using presets or custom addresses
+- Open Network Adapters
 
-### 🟢 NVIDIA Tweaks
+### Windows tweaks
 
-- Toggle the DLSS overlay indicator *(RTX GPUs only)*
-- Switch between old and new NVIDIA Image Scaling (NIS) modes, with automatic detection of the correct registry path across driver versions
-- Quick link to [NvidiaProfileInspector Revamped](https://github.com/Orbmu2k/nvidiaProfileInspector) releases
+- Enable or disable Bluetooth discovery
+- Export the current desktop wallpaper
+- Change Windows wallpaper JPEG compression
+- Clear saved PowerShell command history
+- Switch between the Windows 11 and classic context menus
+- Add or remove Spicetify and Sounds desktop context-menu entries
+- View saved Wi-Fi profile passwords
+- Clean shared DirectX, GPU-driver, and graphics-engine shader caches
 
----
+The shader-cache cleaner does not list Steam’s per-game cache folders. Cleared shader caches are rebuilt by games or drivers when needed.
 
-## Design decisions
+### NVIDIA tools
 
-**Startup cache** All static system info (GPU, OS, last boot time) is collected once at launch and cached. No redundant CIM calls on every menu refresh.
+- Toggle the DLSS indicator on supported RTX cards
+- Switch NVIDIA Image Scaling modes
+- Open [NvidiaProfileInspector Revamped](https://github.com/xHybred/NvidiaProfileInspectorRevamped/releases)
 
-**Smart IP detection** Physical interfaces are prioritized automatically. Virtual adapters (VMware, VirtualBox, vEthernet) are filtered out without any configuration.
+### Power plans
 
-**Stays unprivileged** Elevated actions run in a separate process with `-Verb RunAs`. The main session never needs to be launched as administrator.
+- View, import, activate, and remove power plans
+- Import a `.pow` file
+- Includes Windows and community plans, with FrameSync’s plan listed under Community
 
----
+Power-plan results vary by computer. Test a plan and switch back if it does not suit your system.
+
+## How it runs
+
+- The main session does not need administrator rights. Actions that require elevation request it when needed.
+- System specifications are collected in the background at startup and reused when opened.
+- The main screen avoids repeatedly querying slow system information while it redraws.
 
 ## Requirements
 
-
 | Requirement | Details |
 |---|---|
-| **OS** | Windows 10 / 11 |
-| **Shell** | PowerShell 5.1+ |
-| **NVIDIA features** | NVIDIA GPU required |
-| **DLSS overlay toggle** | RTX card required |
+| Operating system | Windows 10 or Windows 11 |
+| PowerShell | Windows PowerShell 5.1 or later |
+| NVIDIA options | NVIDIA GPU; DLSS indicator requires a supported RTX card |
 
----
+## Screenshot
 
-## Main look
-<img width="1107" height="619" alt="image" src="https://github.com/user-attachments/assets/c0765b59-be4f-4123-adb4-73a41a3fe576" />
+<img width="1101" height="617" alt="image" src="https://github.com/user-attachments/assets/c1babef4-3a72-4e47-989b-2bfe0e3eeff6" />
 
----
 
 ## Credits
 
-Made by **Daniel P.** free to use, modify, and distribute with attribution.
+Made by **Daniel P.** Free to use, modify, and distribute with attribution. If you build on it, a mention is appreciated.
 
-If you build on this, a mention goes a long way. ⭐
