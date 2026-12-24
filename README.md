@@ -19,9 +19,8 @@ Open a normal (non-administrator) PowerShell console on Windows and paste:
 irm https://raw.githubusercontent.com/DanielP33/Admin-Toolbox/refs/heads/main/Admin-Toolbox.ps1 | iex
 ```
 
-**Quick-launch warning:** This command downloads and immediately executes the current
-script from `main`. Only use it if you trust the repository and have reviewed the
-version you intend to run. [Review the source](./Admin-Toolbox.ps1) first.
+This command downloads and immediately executes the current
+script from `main`.
 
 The toolbox still prompts before guarded maintenance actions and requests elevation
 only when needed.

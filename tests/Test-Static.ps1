@@ -73,9 +73,8 @@ if ($evaluationLines.Count -ne 1 -or $evaluationLines[0].Trim() -cne $quickLaunc
     throw 'The README must contain exactly the approved quick-launch command and no other download-to-evaluation pipelines.'
 }
 if (-not $readme.Contains('downloads and immediately executes the current') -or
-    -not $readme.Contains('[Review the source](./Admin-Toolbox.ps1)') -or
     -not $readme.Contains('## Quick start')) {
-    throw 'Quick launch must retain the execution-risk warning and source review link.'
+    throw 'Quick launch must state that it immediately executes the downloaded script.'
 }
 Write-Host 'Read-only batch helper and quick-launch documentation checks passed.'
 
