@@ -66,10 +66,18 @@ if ($helper -match '(?im)^\s*(?:reg(?:\.exe)?\s+(?:add|delete)\b|(?:powershell|p
 }
 
 $readme = Get-Content -LiteralPath $readmePath -Raw
-if ($readme -match '(?i)\|\s*(?:iex|Invoke-Expression)\b') {
-    throw 'The README must not instruct users to pipe downloads into evaluation.'
+# Allow only the documented, opt-in quick-launch command, with the risk clearly stated.
+$quickLaunch = 'irm https://raw.githubusercontent.com/DanielP33/Admin-Toolbox/refs/heads/main/Admin-Toolbox.ps1 | iex'
+$evaluationLines = @($readme -split '\r?\n' | Where-Object { $_ -match '(?i)\|\s*(?:iex|Invoke-Expression)\b' })
+if ($evaluationLines.Count -ne 1 -or $evaluationLines[0].Trim() -cne $quickLaunch) {
+    throw 'The README must contain exactly the approved quick-launch command and no other download-to-evaluation pipelines.'
 }
-Write-Host 'Read-only batch helper and local-run documentation checks passed.'
+if (-not $readme.Contains('downloads and immediately executes the current') -or
+    -not $readme.Contains('recommended [download-and-review method]') -or
+    -not $readme.Contains('## Download, inspect, then run')) {
+    throw 'Quick launch must retain the execution-risk warning and manual review instructions.'
+}
+Write-Host 'Read-only batch helper and quick-launch documentation checks passed.'
 
 if ($Analyze) {
     Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -ErrorAction Stop

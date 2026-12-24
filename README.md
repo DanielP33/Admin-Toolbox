@@ -5,11 +5,28 @@
 <h1 align="center">Admin-Toolbox</h1>
 <p align="center"><strong>Get to the settings that matter, without hunting through Windows.</strong></p>
 <p align="center">
-  <a href="#download-inspect-then-run">Get started</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#download-inspect-then-run">Manual setup</a> ·
   <a href="#whats-inside">Features</a> ·
   <a href="#safety-and-verification">Safety</a> ·
   <a href="#validation">Validation</a>
 </p>
+
+## Quick start
+
+Open a normal (non-administrator) PowerShell console on Windows and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/DanielP33/Admin-Toolbox/refs/heads/main/Admin-Toolbox.ps1 | iex
+```
+
+**Quick-launch warning:** This command downloads and immediately executes the current
+script from `main`. Only use it if you trust the repository and have reviewed the
+version you intend to run. The recommended [download-and-review method](#download-inspect-then-run)
+lets you inspect a specific local copy before execution.
+
+The toolbox still prompts before guarded maintenance actions and requests elevation
+only when needed.
 
 ## At a glance
 
@@ -38,8 +55,8 @@ the menu requests elevation only when an action needs it.
 
 Start in a normal (non-administrator) PowerShell console on Windows 10 or 11.
 Use a release or commit you trust; this script can change network, registry,
-service and power settings. Do not pipe a downloaded script straight into your
-shell. Download a local copy, review it and then run that copy.
+service and power settings. For first-time use or a version you haven't reviewed,
+download a local copy, inspect it and then run that copy.
 
 **Option A — Git clone**
 
