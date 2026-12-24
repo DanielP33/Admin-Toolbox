@@ -4,6 +4,7 @@
 
 <h1 align="center">Admin-Toolbox</h1>
 <p align="center"><strong>Get to the settings that matter, without hunting through Windows.</strong></p>
+<p align="center"><a href="https://github.com/DanielP33/Admin-Toolbox/actions/workflows/static-checks.yml"><img src="https://github.com/DanielP33/Admin-Toolbox/actions/workflows/static-checks.yml/badge.svg?branch=main" alt="PowerShell CI"></a></p>
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
   <a href="#whats-inside">Features</a> ·
@@ -104,10 +105,8 @@ Power-plan results vary by computer. Test a plan and switch back if it does not 
 - Selected network, driver, service, power-plan and registry changes, as well
   as cache/history deletion, require an explicit yes before modifying state.
   Administrator rights, if needed, are requested only for the selected action.
-- Changes can still affect your machine. Read the prompt and record existing
-  settings or export a backup before applying changes. A successful change is
-  logged under `%LOCALAPPDATA%\SystemToolbox\ChangeLog.txt`; this is not a
-  transactional rollback mechanism.
+- Successful guarded changes are logged in `%LOCALAPPDATA%\SystemToolbox\ChangeLog.txt`.
+  Record or back up existing settings when rollback is needed.
 - Avoid exposing system reports, menu screenshots or saved network credentials.
   The public IP lookup contacts an external service. No real device settings or
   credentials are needed to run the static checks.
@@ -130,9 +129,8 @@ for test instructions and remaining limitations.
 | Device behavior | A disposable Windows VM and relevant hardware are still needed to verify real UAC, driver, registry and service operations |
 
 [Review CI runs](https://github.com/DanielP33/Admin-Toolbox/actions) and
-[run the checks locally](CONTRIBUTING.md). The automated tests are not a guarantee
-that every operation works on every Windows configuration and do not touch real
-registry settings, services, networks or credentials.
+[run the checks locally](CONTRIBUTING.md). Automated tests use isolated test doubles;
+physical Windows and hardware behavior require separate device testing.
 
 ## Requirements
 
