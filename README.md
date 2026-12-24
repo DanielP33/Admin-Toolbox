@@ -1,8 +1,38 @@
-# Admin-Toolbox
+<p align="center">
+  <img src="./assets/hero.svg" width="100%" alt="Admin-Toolbox — Windows administration in one terminal. System, Network, Windows, NVIDIA and Power.">
+</p>
 
-> One terminal. One keypress. No hunting.
+<h1 align="center">Admin-Toolbox</h1>
+<p align="center"><strong>Get to the settings that matter, without hunting through Windows.</strong></p>
+<p align="center">
+  <a href="#download-inspect-then-run">Get started</a> ·
+  <a href="#whats-inside">Features</a> ·
+  <a href="#safety-and-verification">Safety</a> ·
+  <a href="#validation">Validation</a>
+</p>
 
-Admin-Toolbox brings common Windows information, settings, and maintenance actions into a PowerShell menu. It is built for quick access: start it, choose a number, and return to the menu when you are done.
+## At a glance
+
+A focused, single-file PowerShell toolbox for day-to-day Windows administration.
+Read system information, find common settings, diagnose connectivity and perform
+selected maintenance tasks from one interactive menu. Start as a standard user;
+the menu requests elevation only when an action needs it.
+
+| Area | What it brings together |
+|---|---|
+| **System** | Hardware, Windows activation status, uptime, report export and built-in tools |
+| **Network** | Public IP lookup, DNS cache flush, adapter-specific DNS settings |
+| **Windows** | Bluetooth service, Explorer and wallpaper settings, shared shader-cache cleanup |
+| **NVIDIA** | Supported DLSS indicator and image scaling controls |
+| **Power** | View, import, activate and remove power plans |
+
+### The toolbox in action
+
+<p align="center">
+  <img width="100%" alt="Original Admin-Toolbox interface showing the interactive PowerShell menu." src="https://github.com/user-attachments/assets/c1babef4-3a72-4e47-989b-2bfe0e3eeff6">
+</p>
+
+<sub>Existing project screenshot. Appearance and available features may vary by Windows build and hardware.</sub>
 
 ## Download, inspect, then run
 
@@ -136,6 +166,21 @@ Power-plan results vary by computer. Test a plan and switch back if it does not 
 See [safety, rollback and migration](docs/SAFETY.md) and [contributing and validation](CONTRIBUTING.md)
 for test instructions and remaining limitations.
 
+## Validation
+
+| Layer | What is checked |
+|---|---|
+| Syntax | Windows PowerShell 5.1 and PowerShell 7 parse the runtime and tests |
+| Static safeguards | Confirmation calls, read-only legacy helper and local-run documentation |
+| Simulated behavior | Selected network, service, driver and power actions run only as isolated function definitions with test doubles; tests cover cancellation and authorized dispatch |
+| Analyzer | PSScriptAnalyzer reports advisory findings against the existing runtime |
+| Device behavior | A disposable Windows VM and relevant hardware are still needed to verify real UAC, driver, registry and service operations |
+
+[Review CI runs](https://github.com/DanielP33/Admin-Toolbox/actions) and
+[run the checks locally](CONTRIBUTING.md). The automated tests are not a guarantee
+that every operation works on every Windows configuration and do not touch real
+registry settings, services, networks or credentials.
+
 ## Requirements
 
 | Requirement | Details |
@@ -143,11 +188,6 @@ for test instructions and remaining limitations.
 | Operating system | Windows 10 or Windows 11 |
 | PowerShell | Windows PowerShell 5.1 or later |
 | NVIDIA options | NVIDIA GPU; DLSS indicator requires a supported RTX card |
-
-## Screenshot
-
-<img width="1101" height="617" alt="image" src="https://github.com/user-attachments/assets/c1babef4-3a72-4e47-989b-2bfe0e3eeff6" />
-
 
 ## Credits
 

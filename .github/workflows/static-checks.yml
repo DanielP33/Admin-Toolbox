@@ -23,6 +23,12 @@ jobs:
       - name: PowerShell 7 syntax and structural checks
         shell: pwsh
         run: .\tests\Test-Static.ps1
+      - name: Windows PowerShell 5.1 isolated confirmation tests
+        shell: powershell
+        run: .\tests\Test-GuardedActions.ps1
+      - name: PowerShell 7 isolated confirmation tests
+        shell: pwsh
+        run: .\tests\Test-GuardedActions.ps1
       - name: PSScriptAnalyzer advisory report
         shell: pwsh
         run: |

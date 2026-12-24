@@ -54,6 +54,5 @@ before using them.
 
 Static syntax and structure checks do not prove that the Windows interface,
 UAC behavior, driver capabilities or all registry and service operations work
-on your system. No static test launches the toolbox or invokes its menu actions.
-Test state-changing scenarios in a disposable Windows VM before release. See
+on your system. No static test launches the toolbox. The isolated confirmation harness tests only selected function definitions using mocked dependencies; it never runs the toolbox startup or changes the host. Test state-changing scenarios in a disposable Windows VM before release. See
 [contributing](../CONTRIBUTING.md).

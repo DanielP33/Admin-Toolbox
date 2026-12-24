@@ -10,6 +10,8 @@
   destructive menu operations.
 - Limit Explorer restarts to the current Windows sign-in session; use a literal
   history-delete path and preserve linked shader-cache files/directories.
+- Add a terminal-inspired original visual identity and a quick, honest feature map.
+- Add isolated confirmation and mock-dispatch tests for selected actions.
 - Document operating risks, rollback limitations, static checks and a Windows
   VM smoke-test/release checklist.
 

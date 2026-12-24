@@ -11,12 +11,21 @@ From the checkout root, in Windows PowerShell 5.1 or PowerShell 7:
 
 ```powershell
 .\tests\Test-Static.ps1
+.\tests\Test-GuardedActions.ps1
 ```
 
-This uses PowerShell's parser to validate syntax and checks the structure of
+The first check uses PowerShell's parser to validate syntax and checks the structure of
 selected confirmations and the retired batch helper. It does **not** run or
 dot-source Admin-Toolbox, import power plans, change policy, or execute menu
 actions.
+
+The second check parses the source and imports only seven reviewed function
+definitions into a test harness. It replaces system reads and elevation/mutation
+boundaries with in-memory test doubles, then tests six guarded actions against
+eight possible confirmation responses. It verifies cancellation and requested
+dispatch, not actual network configuration, registry edits, driver support,
+power-plan changes or Windows UI behavior. A command allowlist rejects unexpected
+dependencies before the selected definitions are loaded.
 
 Optional static analysis with PSScriptAnalyzer (pin the same version used by CI):
 
