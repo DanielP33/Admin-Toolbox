@@ -4,15 +4,70 @@
 
 Admin-Toolbox brings common Windows information, settings, and maintenance actions into a PowerShell menu. It is built for quick access: start it, choose a number, and return to the menu when you are done.
 
-## Quick run
+## Download, inspect, then run
 
-Open PowerShell and run:
+Start in a normal (non-administrator) PowerShell console on Windows 10 or 11.
+Use a release or commit you trust; this script can change network, registry,
+service and power settings. Do not pipe a downloaded script straight into your
+shell. Download a local copy, review it and then run that copy.
+
+**Option A — Git clone**
 
 ```powershell
-irm https://raw.githubusercontent.com/DanielP33/Admin-Toolbox/refs/heads/main/Admin-Toolbox.ps1 | iex
+git clone https://github.com/DanielP33/Admin-Toolbox.git
+Set-Location Admin-Toolbox
+git log -1 --oneline
+notepad.exe .\Admin-Toolbox.ps1
+Get-FileHash -LiteralPath .\Admin-Toolbox.ps1 -Algorithm SHA256
 ```
 
-You can also download `Admin-Toolbox.ps1` and run it locally. The script requires Windows PowerShell 5.1 or later.
+**Option B — Browser download (no Git required)**
+
+1. Open a release or commit on GitHub and download `Admin-Toolbox.ps1`. For the
+   latest development version, use the [script on GitHub](https://github.com/DanielP33/Admin-Toolbox/blob/main/Admin-Toolbox.ps1)
+   and select **Download raw file**.
+2. Open the saved file in a text editor. Check the source, commit/release and
+   any published checksum before running it.
+
+   ```powershell
+   Get-FileHash -LiteralPath .\Admin-Toolbox.ps1 -Algorithm SHA256
+   Get-AuthenticodeSignature -FilePath .\Admin-Toolbox.ps1
+   ```
+
+A checksum identifies the file; without an independently trusted expected hash
+it does not authenticate the publisher. An unsigned script is not automatically
+trusted.
+
+After review, from the folder containing the script:
+
+```powershell
+.\Admin-Toolbox.ps1
+```
+
+### If PowerShell blocks the script
+
+Check the effective policy without changing it:
+
+```powershell
+Get-ExecutionPolicy -List
+```
+
+Under `RemoteSigned`, a reviewed browser-downloaded file may have Windows'
+Internet zone marker. If you have verified that specific file and trust it,
+you can remove its marker with `Unblock-File -LiteralPath .\Admin-Toolbox.ps1`;
+then run the local file. Do not unblock folders or unknown scripts.
+
+If your personal machine has a restrictive local policy and you explicitly want
+a temporary session for reviewed scripts, open a fresh PowerShell console, set
+`Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`, then repeat
+the local run above. Close that console afterward; process scope is temporary.
+This does not override higher-priority Group Policy. On managed systems, follow
+the administrator's approved signing/execution policy instead of changing it.
+
+The old `Allow-Scripts-Safely.bat` is a retired, read-only notice. It no longer
+changes registry associations or sets persistent execution policies. If you ran
+an older version, see [migration and safety](docs/SAFETY.md) before attempting
+any rollback.
 
 ## What’s inside
 
@@ -34,7 +89,7 @@ CPU and GPU names use Intel blue, AMD red, and NVIDIA green in the report.
 
 ### Windows tweaks
 
-- Enable or disable Bluetooth discovery
+- Enable or disable the Bluetooth Support Service
 - Export the current desktop wallpaper
 - Change Windows wallpaper JPEG compression
 - Clear saved PowerShell command history
@@ -64,6 +119,22 @@ Power-plan results vary by computer. Test a plan and switch back if it does not 
 - The main session does not need administrator rights. Actions that require elevation request it when needed.
 - System specifications are collected in the background at startup and reused when opened.
 - The main screen avoids repeatedly querying slow system information while it redraws.
+
+## Safety and verification
+
+- Selected network, driver, service, power-plan and registry changes, as well
+  as cache/history deletion, require an explicit yes before modifying state.
+  Administrator rights, if needed, are requested only for the selected action.
+- Changes can still affect your machine. Read the prompt and record existing
+  settings or export a backup before applying changes. A successful change is
+  logged under `%LOCALAPPDATA%\SystemToolbox\ChangeLog.txt`; this is not a
+  transactional rollback mechanism.
+- Avoid exposing system reports, menu screenshots or saved network credentials.
+  The public IP lookup contacts an external service. No real device settings or
+  credentials are needed to run the static checks.
+
+See [safety, rollback and migration](docs/SAFETY.md) and [contributing and validation](CONTRIBUTING.md)
+for test instructions and remaining limitations.
 
 ## Requirements
 
