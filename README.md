@@ -6,7 +6,6 @@
 <p align="center"><strong>Get to the settings that matter, without hunting through Windows.</strong></p>
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#download-inspect-then-run">Manual setup</a> ·
   <a href="#whats-inside">Features</a> ·
   <a href="#safety-and-verification">Safety</a> ·
   <a href="#validation">Validation</a>
@@ -22,8 +21,7 @@ irm https://raw.githubusercontent.com/DanielP33/Admin-Toolbox/refs/heads/main/Ad
 
 **Quick-launch warning:** This command downloads and immediately executes the current
 script from `main`. Only use it if you trust the repository and have reviewed the
-version you intend to run. The recommended [download-and-review method](#download-inspect-then-run)
-lets you inspect a specific local copy before execution.
+version you intend to run. [Review the source](./Admin-Toolbox.ps1) first.
 
 The toolbox still prompts before guarded maintenance actions and requests elevation
 only when needed.
@@ -50,71 +48,6 @@ the menu requests elevation only when an action needs it.
 </p>
 
 <sub>Existing project screenshot. Appearance and available features may vary by Windows build and hardware.</sub>
-
-## Download, inspect, then run
-
-Start in a normal (non-administrator) PowerShell console on Windows 10 or 11.
-Use a release or commit you trust; this script can change network, registry,
-service and power settings. For first-time use or a version you haven't reviewed,
-download a local copy, inspect it and then run that copy.
-
-**Option A — Git clone**
-
-```powershell
-git clone https://github.com/DanielP33/Admin-Toolbox.git
-Set-Location Admin-Toolbox
-git log -1 --oneline
-notepad.exe .\Admin-Toolbox.ps1
-Get-FileHash -LiteralPath .\Admin-Toolbox.ps1 -Algorithm SHA256
-```
-
-**Option B — Browser download (no Git required)**
-
-1. Open a release or commit on GitHub and download `Admin-Toolbox.ps1`. For the
-   latest development version, use the [script on GitHub](https://github.com/DanielP33/Admin-Toolbox/blob/main/Admin-Toolbox.ps1)
-   and select **Download raw file**.
-2. Open the saved file in a text editor. Check the source, commit/release and
-   any published checksum before running it.
-
-   ```powershell
-   Get-FileHash -LiteralPath .\Admin-Toolbox.ps1 -Algorithm SHA256
-   Get-AuthenticodeSignature -FilePath .\Admin-Toolbox.ps1
-   ```
-
-A checksum identifies the file; without an independently trusted expected hash
-it does not authenticate the publisher. An unsigned script is not automatically
-trusted.
-
-After review, from the folder containing the script:
-
-```powershell
-.\Admin-Toolbox.ps1
-```
-
-### If PowerShell blocks the script
-
-Check the effective policy without changing it:
-
-```powershell
-Get-ExecutionPolicy -List
-```
-
-Under `RemoteSigned`, a reviewed browser-downloaded file may have Windows'
-Internet zone marker. If you have verified that specific file and trust it,
-you can remove its marker with `Unblock-File -LiteralPath .\Admin-Toolbox.ps1`;
-then run the local file. Do not unblock folders or unknown scripts.
-
-If your personal machine has a restrictive local policy and you explicitly want
-a temporary session for reviewed scripts, open a fresh PowerShell console, set
-`Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned`, then repeat
-the local run above. Close that console afterward; process scope is temporary.
-This does not override higher-priority Group Policy. On managed systems, follow
-the administrator's approved signing/execution policy instead of changing it.
-
-The old `Allow-Scripts-Safely.bat` is a retired, read-only notice. It no longer
-changes registry associations or sets persistent execution policies. If you ran
-an older version, see [migration and safety](docs/SAFETY.md) before attempting
-any rollback.
 
 ## What’s inside
 
@@ -180,6 +113,9 @@ Power-plan results vary by computer. Test a plan and switch back if it does not 
   The public IP lookup contacts an external service. No real device settings or
   credentials are needed to run the static checks.
 
+The retired `Allow-Scripts-Safely.bat` no longer changes execution policies or
+registry associations.
+
 See [safety, rollback and migration](docs/SAFETY.md) and [contributing and validation](CONTRIBUTING.md)
 for test instructions and remaining limitations.
 
@@ -188,7 +124,7 @@ for test instructions and remaining limitations.
 | Layer | What is checked |
 |---|---|
 | Syntax | Windows PowerShell 5.1 and PowerShell 7 parse the runtime and tests |
-| Static safeguards | Confirmation calls, read-only legacy helper and local-run documentation |
+| Static safeguards | Confirmation calls, read-only legacy helper and quick-start documentation |
 | Simulated behavior | Selected network, service, driver and power actions run only as isolated function definitions with test doubles; tests cover cancellation and authorized dispatch |
 | Extended regressions | 25 main-menu routes, menu/cancel behavior, numeric range overflow, DNS literal validation, formatting, and simulated elevation errors on PowerShell 5.1 and 7 |
 | Analyzer | PSScriptAnalyzer reports advisory findings by rule and severity against the existing runtime |

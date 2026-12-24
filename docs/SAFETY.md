@@ -1,8 +1,8 @@
 # Safety and rollback
 
 Admin-Toolbox is an interactive Windows administration utility, not a fully
-transactional configuration manager. Run a trusted, inspected local copy from
-a standard user console. Use it only on a device you administer. The menus
+transactional configuration manager. Review the [source](../Admin-Toolbox.ps1)
+before launching from a standard user console. Use it only on a device you administer. The menus
 request elevation where required; this is not a substitute for review or backups.
 
 ## Before changing anything
