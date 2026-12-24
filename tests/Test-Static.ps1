@@ -23,7 +23,9 @@ function Get-ParsedScript {
 
 # Parse source only; never execute or dot-source the interactive toolbox.
 $ast = Get-ParsedScript $toolPath
-[void](Get-ParsedScript $PSCommandPath)
+foreach ($testScript in Get-ChildItem -LiteralPath $PSScriptRoot -Filter '*.ps1' -File) {
+    [void](Get-ParsedScript $testScript.FullName)
+}
 $functions = @{}
 foreach ($node in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true)) {
     $functions[$node.Name] = $node
@@ -73,6 +75,7 @@ if ($Analyze) {
     Import-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -ErrorAction Stop
     $findings = @(Invoke-ScriptAnalyzer -Path $toolPath -Severity @('Error', 'Warning'))
     Write-Host "PSScriptAnalyzer findings (advisory for the legacy script): $($findings.Count)"
+    $findings | Group-Object -Property Severity | Sort-Object Name | Format-Table Name, Count -AutoSize
     $findings | Group-Object -Property RuleName | Sort-Object Name |
         Format-Table Name, Count -AutoSize
 }

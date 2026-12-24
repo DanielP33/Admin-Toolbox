@@ -12,6 +12,7 @@ From the checkout root, in Windows PowerShell 5.1 or PowerShell 7:
 ```powershell
 .\tests\Test-Static.ps1
 .\tests\Test-GuardedActions.ps1
+.\tests\Test-Regression.ps1
 ```
 
 The first check uses PowerShell's parser to validate syntax and checks the structure of
@@ -26,6 +27,14 @@ eight possible confirmation responses. It verifies cancellation and requested
 dispatch, not actual network configuration, registry edits, driver support,
 power-plan changes or Windows UI behavior. A command allowlist rejects unexpected
 dependencies before the selected definitions are loaded.
+
+The extended regression harness imports only selected function definitions
+and intercepts system/process/network actions with fixtures. It covers
+all 25 main-menu routes, submenu invalid/quit/return behavior, range parsing
+(including overflow), DNS literals and custom DNS cancellation/errors,
+formatting and known hashing, and elevation wrapper success/nonzero/UAC
+cancellation/exception outcomes. It does not launch real apps, query device
+settings, or exercise the toolbox startup or hardware behavior.
 
 Optional static analysis with PSScriptAnalyzer (pin the same version used by CI):
 

@@ -173,7 +173,8 @@ for test instructions and remaining limitations.
 | Syntax | Windows PowerShell 5.1 and PowerShell 7 parse the runtime and tests |
 | Static safeguards | Confirmation calls, read-only legacy helper and local-run documentation |
 | Simulated behavior | Selected network, service, driver and power actions run only as isolated function definitions with test doubles; tests cover cancellation and authorized dispatch |
-| Analyzer | PSScriptAnalyzer reports advisory findings against the existing runtime |
+| Extended regressions | 25 main-menu routes, menu/cancel behavior, numeric range overflow, DNS literal validation, formatting, and simulated elevation errors on PowerShell 5.1 and 7 |
+| Analyzer | PSScriptAnalyzer reports advisory findings by rule and severity against the existing runtime |
 | Device behavior | A disposable Windows VM and relevant hardware are still needed to verify real UAC, driver, registry and service operations |
 
 [Review CI runs](https://github.com/DanielP33/Admin-Toolbox/actions) and

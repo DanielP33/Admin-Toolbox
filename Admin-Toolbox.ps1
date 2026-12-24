@@ -643,10 +643,15 @@ function Set-DnsFromPreset {
 
 function Test-DnsAddress {
     param([string]$Text)
+    # Accept unambiguous dotted-decimal IPv4 and literal IPv6, not legacy
+    # octal/hex IPv4 spellings, URI brackets, or arbitrary zone text.
+    if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
     $ip = $null
     if (-not [Net.IPAddress]::TryParse($Text, [ref]$ip)) { return $false }
-    if ($ip.AddressFamily -eq 'InterNetwork') { return (($Text -split '\.').Count -eq 4) }
-    return ($ip.AddressFamily -eq 'InterNetworkV6')
+    if ($ip.AddressFamily -eq 'InterNetwork') {
+        return ($Text -match '^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$')
+    }
+    return ($ip.AddressFamily -eq 'InterNetworkV6' -and $Text -match '^[0-9A-Fa-f:.]+(?:%[0-9]+)?$')
 }
 
 function Read-CustomDns {
@@ -1058,15 +1063,22 @@ function Read-ListChoice {
 
 function ConvertTo-NumberSelection {
     param([string]$Text, [int]$Max)
+    if ($Max -lt 1) { return $null }
     $picked = New-Object 'System.Collections.Generic.List[int]'
     foreach ($token in ($Text -split '[,\s]+')) {
         if (-not $token) { continue }
         $from = 0; $to = 0
-        if ($token -match '^(\d+)-(\d+)$') { $from = [int]$Matches[1]; $to = [int]$Matches[2] }
-        elseif ($token -match '^\d+$') { $from = [int]$token; $to = $from }
-        else { return $null }
+        if ($token -match '^([0-9]+)-([0-9]+)$') {
+            # Invalid or overflowing entries should return to the menu, not terminate it.
+            if (-not [int]::TryParse($Matches[1], [ref]$from) -or -not [int]::TryParse($Matches[2], [ref]$to)) { return $null }
+        } elseif ($token -match '^[0-9]+$') {
+            if (-not [int]::TryParse($token, [ref]$from)) { return $null }
+            $to = $from
+        } else { return $null }
         if ($from -lt 1 -or $to -gt $Max -or $from -gt $to) { return $null }
-        for ($n = $from; $n -le $to; $n++) { if (-not $picked.Contains($n)) { $picked.Add($n) } }
+        for ($n = [long]$from; $n -le $to; $n++) {
+            if (-not $picked.Contains([int]$n)) { $picked.Add([int]$n) }
+        }
     }
     return $picked.ToArray()
 }
