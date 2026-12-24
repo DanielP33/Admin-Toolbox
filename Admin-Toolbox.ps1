@@ -288,15 +288,23 @@ function Get-PrimaryIPv4 {
 
 ### Shared helpers ###
 function Restart-Explorer {
-    $old = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
-    Stop-Process -Name explorer -Force -ErrorAction SilentlyContinue
+    # Never restart Explorer in other sign-in sessions, including on an elevated host.
+    $sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $old = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sessionId } | ForEach-Object { $_.Id })
+    if ($old.Count) { Stop-Process -Id $old -Force -ErrorAction SilentlyContinue }
     $deadline = [DateTime]::UtcNow.AddSeconds(5)
     while ([DateTime]::UtcNow -lt $deadline) {
         Start-Sleep -Milliseconds 150
-        $new = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $old -notcontains $_.Id })
+        $new = @(Get-Process -Name explorer -ErrorAction SilentlyContinue | Where-Object { $_.SessionId -eq $sessionId -and $old -notcontains $_.Id })
         if ($new.Count) { return }
     }
     Start-Process explorer.exe
+}
+
+function Confirm-ToolboxChange {
+    param([Parameter(Mandatory=$true)][string]$Message)
+    # Enter, a typo, or any response other than y/yes cancels the change.
+    return ((Read-Host "$Message [y/N]") -match '^\s*(y|yes)\s*$')
 }
 
 function Test-QuitChoice {
@@ -608,6 +616,8 @@ function Invoke-DnsFlush {
 function Set-DnsServers {
     param([string]$Name, [string[]]$Servers)
     $adapterName = $script:DnsTarget.Name
+    $target = if ($Servers.Count) { $Servers -join ', ' } else { 'automatic (DHCP)' }
+    if (-not (Confirm-ToolboxChange "Set DNS on '$adapterName' to $target? This can interrupt domain, VPN or network access.")) { return }
     $alias = $adapterName -replace "'", "''"
     if ($Servers.Count) {
         $list = (@($Servers | ForEach-Object { "'$_'" }) -join ', ')
@@ -633,10 +643,15 @@ function Set-DnsFromPreset {
 
 function Test-DnsAddress {
     param([string]$Text)
+    # Accept unambiguous dotted-decimal IPv4 and literal IPv6, not legacy
+    # octal/hex IPv4 spellings, URI brackets, or arbitrary zone text.
+    if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
     $ip = $null
     if (-not [Net.IPAddress]::TryParse($Text, [ref]$ip)) { return $false }
-    if ($ip.AddressFamily -eq 'InterNetwork') { return (($Text -split '\.').Count -eq 4) }
-    return ($ip.AddressFamily -eq 'InterNetworkV6')
+    if ($ip.AddressFamily -eq 'InterNetwork') {
+        return ($Text -match '^(?:0|[1-9][0-9]{0,2})(?:\.(?:0|[1-9][0-9]{0,2})){3}$')
+    }
+    return ($ip.AddressFamily -eq 'InterNetworkV6' -and $Text -match '^[0-9A-Fa-f:.]+(?:%[0-9]+)?$')
 }
 
 function Read-CustomDns {
@@ -873,6 +888,7 @@ function Set-DLSSIndicator {
     param([bool]$Enable)
     $value = if ($Enable) { 0x400 } else { 0 }
     $state = if ($Enable) { 'enabled' } else { 'disabled' }
+    if (-not (Confirm-ToolboxChange "Set the system-wide DLSS indicator to $state?")) { return }
     [void](Invoke-Elevated -File $script:RegExe `
         -Arguments "add `"HKLM\SOFTWARE\NVIDIA Corporation\Global\NGXCore`" /v ShowDlssIndicator /t REG_DWORD /d $value /f" `
         -Change "Set NVIDIA DLSS indicator to $state")
@@ -925,6 +941,7 @@ function Set-NISMode {
     $path = Get-NISRegistryPath
     if (-not $path) { $path = $script:NisPrimary }
     $regKey = $path -replace '^HKLM:\\', 'HKLM\'
+    if (-not (Confirm-ToolboxChange "Change NVIDIA Image Scaling to '$Mode'? This changes a system-wide driver setting.")) { return }
     [void](Invoke-Elevated -File $script:RegExe `
         -Arguments "add `"$regKey`" /v $($script:NisProperty) /t REG_DWORD /d $value /f" `
         -Change "Set NVIDIA Image Scaling mode to $Mode")
@@ -1046,15 +1063,22 @@ function Read-ListChoice {
 
 function ConvertTo-NumberSelection {
     param([string]$Text, [int]$Max)
+    if ($Max -lt 1) { return $null }
     $picked = New-Object 'System.Collections.Generic.List[int]'
     foreach ($token in ($Text -split '[,\s]+')) {
         if (-not $token) { continue }
         $from = 0; $to = 0
-        if ($token -match '^(\d+)-(\d+)$') { $from = [int]$Matches[1]; $to = [int]$Matches[2] }
-        elseif ($token -match '^\d+$') { $from = [int]$token; $to = $from }
-        else { return $null }
+        if ($token -match '^([0-9]+)-([0-9]+)$') {
+            # Invalid or overflowing entries should return to the menu, not terminate it.
+            if (-not [int]::TryParse($Matches[1], [ref]$from) -or -not [int]::TryParse($Matches[2], [ref]$to)) { return $null }
+        } elseif ($token -match '^[0-9]+$') {
+            if (-not [int]::TryParse($token, [ref]$from)) { return $null }
+            $to = $from
+        } else { return $null }
         if ($from -lt 1 -or $to -gt $Max -or $from -gt $to) { return $null }
-        for ($n = $from; $n -le $to; $n++) { if (-not $picked.Contains($n)) { $picked.Add($n) } }
+        for ($n = [long]$from; $n -le $to; $n++) {
+            if (-not $picked.Contains([int]$n)) { $picked.Add([int]$n) }
+        }
     }
     return $picked.ToArray()
 }
@@ -1074,6 +1098,7 @@ function Select-ActivePowerPlan {
     if ($number -eq 0) { return }
     $plan = $plans[$number - 1]
     if ($plan.Active) { Show-Notice -Title $title -Message "'$($plan.Name)' is already the active plan." -Color Yellow -Milliseconds 1200; return }
+    if (-not (Confirm-ToolboxChange "Switch the active power plan to '$($plan.Name)'?")) { return }
     if (Set-ActivePowerPlan -Guid $plan.Guid -Name $plan.Name) {
         Show-Notice -Title $title -Message "'$($plan.Name)' is now the active plan." -Color Green -Milliseconds 1200
     }
@@ -1121,7 +1146,9 @@ function Remove-PowerPlan {
         Show-Notice -Title $title -Message "'$($plan.Name)' is protected and cannot be removed." -Color Red -Milliseconds 1850
         return
     }
-    if ((Read-Host "Remove '$($plan.Name)'? (Y/N)") -notmatch '^[yY]') { return }
+    $message = "Remove '$($plan.Name)'? Export a backup first if you may want this plan again."
+    if ($plan.Active) { $message += ' Balanced will be activated first.' }
+    if (-not (Confirm-ToolboxChange $message)) { return }
     if ($plan.Active) {
         $fallback = $plans | Where-Object { $_.Guid -eq $script:BalancedPlanGuid } | Select-Object -First 1
         if (-not $fallback) {
@@ -1279,6 +1306,8 @@ function Invoke-PowerCfgBatch {
 function Start-PowerPlanImport {
     param([object[]]$Jobs)
     $total = $Jobs.Count
+    if (-not $total) { return }
+    if (-not (Confirm-ToolboxChange "Import $total power plan(s)? Only import plans from a source you trust.")) { return }
     foreach ($job in $Jobs) { $job.Guid = [guid]::NewGuid().ToString() }
 
     $lines = New-Object 'System.Collections.Generic.List[string]'
@@ -1384,7 +1413,7 @@ function Start-PowerPlanImport {
 
     $arrived = @($Jobs | Where-Object { $_.Ok })
     if ($arrived.Count -eq 1) {
-        if ((Read-Host 'Set it as the active plan now? (Y/N)') -match '^[yY]') {
+        if (Confirm-ToolboxChange 'Set it as the active plan now?') {
             if (Set-ActivePowerPlan -Guid $arrived[0].Guid -Name $arrived[0].Name) {
                 Write-Host "'$($arrived[0].Name)' is now the active plan." -ForegroundColor Green
                 Start-Sleep -Milliseconds 1200
@@ -1485,7 +1514,6 @@ function Import-PowerPlans {
         Show-Notice -Title $title -Message 'Everything you picked is already installed.' -Color Yellow -Milliseconds 1500
         return
     }
-    if ($chosen.Count -gt 5 -and ((Read-Host "Import $($chosen.Count) plans? (Y/N)") -notmatch '^[yY]')) { return }
     Install-CatalogEntries -Entries $chosen -Title $title
 }
 
@@ -1592,16 +1620,30 @@ using System.Collections.Generic;
 using System.IO;
 namespace Toolbox {
     public static class ShaderCacheIO {
-        // Returns { bytes, files } for everything under root. Unreadable folders are skipped.
+        // Fail closed on linked or uninspectable directories, including ancestors of the cache root.
+        private static bool IsUnsafeDirectory(DirectoryInfo dir) {
+            try {
+                for (DirectoryInfo p = dir; p != null; p = p.Parent) {
+                    if ((p.Attributes & FileAttributes.ReparsePoint) != 0) return true;
+                }
+                return false;
+            } catch { return true; }
+        }
+
+        // Returns { bytes, files } for everything under root. Unreadable folders and links are skipped.
         public static long[] Measure(string root) {
             long bytes = 0, files = 0;
             Stack<DirectoryInfo> stack = new Stack<DirectoryInfo>();
             stack.Push(new DirectoryInfo(root));
             while (stack.Count > 0) {
                 DirectoryInfo dir = stack.Pop();
+                if (IsUnsafeDirectory(dir)) continue;
                 try {
                     foreach (FileInfo f in dir.EnumerateFiles()) {
-                        try { bytes += f.Length; files++; } catch { }
+                        try {
+                            if ((f.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                            bytes += f.Length; files++;
+                        } catch { }
                     }
                     foreach (DirectoryInfo d in dir.EnumerateDirectories()) {
                         if ((d.Attributes & FileAttributes.ReparsePoint) == 0) stack.Push(d);
@@ -1619,9 +1661,11 @@ namespace Toolbox {
             stack.Push(new DirectoryInfo(root));
             while (stack.Count > 0) {
                 DirectoryInfo dir = stack.Pop();
+                if (IsUnsafeDirectory(dir)) { skipped++; continue; }
                 try {
                     foreach (FileInfo f in dir.EnumerateFiles()) {
                         try {
+                            if ((f.Attributes & FileAttributes.ReparsePoint) != 0) { skipped++; continue; }
                             long length = f.Length;
                             if ((f.Attributes & FileAttributes.ReadOnly) != 0) f.Attributes = FileAttributes.Normal;
                             f.Delete();
@@ -1630,13 +1674,15 @@ namespace Toolbox {
                     }
                     foreach (DirectoryInfo d in dir.EnumerateDirectories()) {
                         if ((d.Attributes & FileAttributes.ReparsePoint) != 0) {
-                            try { d.Delete(); } catch { skipped++; }   // removes the link only, never its target
+                            skipped++; // preserve the link itself as well as its target
                         } else { visited.Add(d); stack.Push(d); }
                     }
                 } catch { skipped++; }
             }
             // Parents were discovered before their children, so walking backwards removes the deepest first.
-            for (int i = visited.Count - 1; i >= 0; i--) { try { visited[i].Delete(); } catch { } }
+            for (int i = visited.Count - 1; i >= 0; i--) {
+                try { if (!IsUnsafeDirectory(visited[i])) visited[i].Delete(); } catch { }
+            }
             return new long[] { freed, deleted, skipped };
         }
     }
@@ -1740,7 +1786,7 @@ function Show-ShaderCacheCleaner {
     }
     $chosenBytes = 0L
     foreach ($target in $chosen) { $chosenBytes += $target.Bytes }
-    if ((Read-Host ("Clean {0} folder(s), about {1}? (Y/N)" -f $chosen.Count, (Format-ByteSize $chosenBytes))) -notmatch '^[yY]') { return }
+    if (-not (Confirm-ToolboxChange ("Clean {0} folder(s), about {1}?" -f $chosen.Count, (Format-ByteSize $chosenBytes)))) { return }
 
     Write-Host ''
     $freed = 0L
@@ -1751,19 +1797,21 @@ function Show-ShaderCacheCleaner {
         $result = [Toolbox.ShaderCacheIO]::Clear($target.Path)
         $freed += $result[0]
         $skipped += $result[2]
-        if ($result[2] -gt 0) { Write-Host (' {0} freed, {1} file(s) in use skipped' -f (Format-ByteSize $result[0]), $result[2]) -ForegroundColor Yellow }
+        if ($result[2] -gt 0) { Write-Host (' {0} freed, {1} item(s) skipped' -f (Format-ByteSize $result[0]), $result[2]) -ForegroundColor Yellow }
         else { Write-Host (' {0} freed' -f (Format-ByteSize $result[0])) -ForegroundColor Green }
     }
     Write-ToolChange ("Cleaned shader caches: {0} folder(s), {1} freed" -f $chosen.Count, (Format-ByteSize $freed))
     Write-Host ''
     Write-Host ("Done. Freed {0}." -f (Format-ByteSize $freed)) -ForegroundColor Green
-    if ($skipped -gt 0) { Write-Host "$skipped file(s) were in use or protected. Close games and launchers, then run it again to clear them." -ForegroundColor Yellow }
+    if ($skipped -gt 0) { Write-Host "$skipped item(s) were in use, protected or linked. Close games and launchers before retrying; links are intentionally left alone." -ForegroundColor Yellow }
     Read-Host 'Press Enter to return' | Out-Null
 }
 
 ### Bluetooth ###
 function Set-BluetoothService {
     param([bool]$Enable)
+    $message = if ($Enable) { 'Start Bluetooth Support Service and set startup to Manual?' } else { 'Stop and disable Bluetooth Support Service? Bluetooth devices may disconnect.' }
+    if (-not (Confirm-ToolboxChange $message)) { return }
     if ($Enable) {
         $scriptText = "Set-Service -Name 'bthserv' -StartupType Manual -ErrorAction Stop`nStart-Service -Name 'bthserv' -ErrorAction Stop"
         $change = 'Enabled Bluetooth Support Service and set startup to Manual'
@@ -1828,6 +1876,7 @@ function Set-WallpaperQuality {
         Show-Notice '=== Wallpaper Quality ===' 'Already set, nothing to change.' Yellow 1000
         return
     }
+    if (-not (Confirm-ToolboxChange 'Change the wallpaper compression setting and restart Explorer in your sign-in session?')) { return }
     try {
         $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey($script:WallpaperRegPath, $true)
         try {
@@ -1867,8 +1916,7 @@ function Show-WallpaperQualityMenu {
 
 ### PowerShell History ###
 function Remove-PowerShellHistory {
-    $confirmation = Read-Host 'Delete the PowerShell history file and in-memory history? (Y/N)'
-    if ($confirmation -notmatch '^(y|yes)$') {
+    if (-not (Confirm-ToolboxChange 'Permanently delete the PowerShell history file and in-memory history?')) {
         Write-Host "History deletion cancelled." -ForegroundColor Yellow
         Start-Sleep -Milliseconds 900
         return
@@ -1883,7 +1931,7 @@ function Remove-PowerShellHistory {
 
     try {
         if (Test-Path $historyPath) {
-            Remove-Item $historyPath -Force -ErrorAction Stop
+            Remove-Item -LiteralPath $historyPath -Force -ErrorAction Stop
             Write-Host "PowerShell history deleted." -ForegroundColor Green
         } else {
             Write-Host "PowerShell history file not found or already deleted" -ForegroundColor Yellow
@@ -1911,6 +1959,7 @@ function Enable-ContextMenu {
         Show-Notice '=== Context Menu ===' 'Already enabled.' Yellow 1000
         return
     }
+    if (-not (Confirm-ToolboxChange 'Replace the classic context-menu override and restart Explorer in your sign-in session?')) { return }
     try {
         $hkcu = [Microsoft.Win32.Registry]::CurrentUser
         $hkcu.DeleteSubKeyTree($script:ClassicMenuClsid, $false)   # clear any broken leftover
@@ -1932,6 +1981,7 @@ function Disable-ContextMenu {
         return
     }
     $exists.Close()
+    if (-not (Confirm-ToolboxChange 'Remove the classic context-menu override and restart Explorer in your sign-in session?')) { return }
     try {
         [Microsoft.Win32.Registry]::CurrentUser.DeleteSubKeyTree($script:ClassicMenuClsid, $false)
     } catch {
@@ -2008,6 +2058,8 @@ function Set-SpicetifyContextMenu {
         Show-Notice '=== Spicetify Context Menu ===' 'Nothing to remove.' Yellow 1000
         return
     }
+    $message = if ($Apply) { 'Add or replace the Spicetify context-menu entry? An old machine-wide entry will be removed if present.' } else { 'Remove the Spicetify context-menu entry (including any old machine-wide entry)?' }
+    if (-not (Confirm-ToolboxChange $message)) { return }
     try {
         if (Test-SpicetifyMachineEntry) {
             $removed = Invoke-Elevated -File $script:RegExe `
@@ -2079,6 +2131,8 @@ function Set-SoundsContextMenu {
         Show-Notice '=== Sounds Context Menu ===' 'Nothing to remove.' Yellow 1000
         return
     }
+    $message = if ($Apply) { 'Add or replace the Sounds right-click entry? This also removes the old AudioOutputSwitcher entry.' } else { 'Remove the Sounds right-click entry?' }
+    if (-not (Confirm-ToolboxChange $message)) { return }
     try {
         $hkcu = [Microsoft.Win32.Registry]::CurrentUser
         $hkcu.DeleteSubKeyTree($script:SoundsSubKey, $false)   # always start clean

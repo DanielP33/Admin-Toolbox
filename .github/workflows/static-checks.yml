@@ -1,0 +1,42 @@
+name: PowerShell static checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  static:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Windows PowerShell 5.1 syntax and structural checks
+        shell: powershell
+        run: .\tests\Test-Static.ps1
+      - name: PowerShell 7 syntax and structural checks
+        shell: pwsh
+        run: .\tests\Test-Static.ps1
+      - name: Windows PowerShell 5.1 isolated confirmation tests
+        shell: powershell
+        run: .\tests\Test-GuardedActions.ps1
+      - name: PowerShell 7 isolated confirmation tests
+        shell: pwsh
+        run: .\tests\Test-GuardedActions.ps1
+      - name: Windows PowerShell 5.1 extended regressions
+        shell: powershell
+        run: .\tests\Test-Regression.ps1
+      - name: PowerShell 7 extended regressions
+        shell: pwsh
+        run: .\tests\Test-Regression.ps1
+      - name: PSScriptAnalyzer advisory report
+        shell: pwsh
+        run: |
+          Install-Module PSScriptAnalyzer -RequiredVersion 1.24.0 -Scope CurrentUser -Repository PSGallery -Force -ErrorAction Stop
+          .\tests\Test-Static.ps1 -Analyze
